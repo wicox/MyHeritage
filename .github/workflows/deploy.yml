@@ -1,0 +1,97 @@
+name: Automatyczna Kompilacja i Wdrożenie (Deploy)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths-ignore:
+      - 'README.md'
+  workflow_dispatch:
+    inputs:
+      deploy_target:
+        description: 'Cel wdrożenia po synchronizacji'
+        required: false
+        default: 'github-pages'
+        type: choice
+        options:
+          - github-pages
+          - artifact-only
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages-deploy-${{ github.ref }}"
+  cancel-in-progress: true
+
+jobs:
+  validate-and-compile:
+    name: Walidacja drzewa, skrypty i kompilacja Vite
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pobierz kod z repozytorium
+        uses: actions/checkout@v4
+
+      - name: Konfiguracja Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Instalacja zależności
+        run: npm ci
+
+      - name: Kontrola typów TypeScript
+        run: npm run lint
+
+      - name: Walidacja spójności drzewa JSON
+        run: npm run tree:validate
+
+      - name: Eksport standardu GEDCOM 5.5.1
+        run: npm run tree:gedcom
+
+      - name: Generowanie raportu genealogicznego dla GitHub Summary
+        run: npm run tree:report
+
+      - name: Automatyczna kompilacja produkcyjna (Vite)
+        env:
+          VITE_BASE_PATH: ./
+        run: npm run build
+
+      - name: Kopiuj dane JSON i GEDCOM do paczki dystrybucyjnej
+        run: |
+          mkdir -p dist/data dist/exports
+          cp data/family-tree.json dist/data/family-tree.json
+          cp exports/rodzina.ged dist/exports/rodzina.ged
+
+      - name: Zapisz artefakty kompilacji i kopii zapasowych
+        uses: actions/upload-artifact@v4
+        with:
+          name: myheritage-pl-build-${{ github.run_number }}
+          path: |
+            dist/
+            exports/rodzina.ged
+            data/family-tree.json
+          retention-days: 30
+
+      - name: Przygotuj artefakt GitHub Pages
+        if: ${{ github.event.inputs.deploy_target != 'artifact-only' }}
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./dist
+
+  deploy-pages:
+    name: Publikacja na GitHub Pages
+    if: ${{ github.event.inputs.deploy_target != 'artifact-only' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') }}
+    needs: validate-and-compile
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wdróż na GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

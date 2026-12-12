@@ -1,0 +1,198 @@
+0 HEAD
+1 SOUR MYHERITAGE_PL_GITHUB
+2 NAME MyHeritage PL Genealogy Platform
+2 VERS 1.0.0
+1 SUBM @SUBM1@
+1 GEDC
+2 VERS 5.5.1
+2 FORM LINEAGE-LINKED
+1 CHAR UTF-8
+0 @SUBM1@ SUBM
+1 NAME Ród Kowalskich i Nowaków
+0 @I1@ INDI
+1 NAME Stanisław /Kowalski/
+2 GIVN Stanisław
+2 SURN Kowalski
+1 SEX M
+1 BIRT
+2 DATE 1898-04-18
+2 PLAC Lwów, Galicja
+1 DEAT
+2 DATE 1971-11-03
+2 PLAC Kraków, Polska
+1 OCCU Mistrz stolarski i zegarmistrz
+1 NOTE Pochodził z rzemieślniczej rodziny lwowskiej. W 1924 roku założył warsztat w Krakowie przy ulicy Karmelickiej, znany z renowacji zegarów wahadłowych.
+0 @I2@ INDI
+1 NAME Maria /Wiśniewska/
+2 GIVN Maria
+2 SURN Wiśniewska
+1 SEX F
+1 BIRT
+2 DATE 1902-09-08
+2 PLAC Tarnów, Polska
+1 DEAT
+2 DATE 1983-02-19
+2 PLAC Kraków, Polska
+1 OCCU Nauczycielka języka polskiego
+1 NOTE Ukończyła seminarium nauczycielskie w Krakowie. W czasie II wojny światowej prowadziła tajne komplety z literatury i historii Polski.
+0 @I3@ INDI
+1 NAME Kazimierz /Nowak/
+2 GIVN Kazimierz
+2 SURN Nowak
+1 SEX M
+1 BIRT
+2 DATE 1904-01-27
+2 PLAC Poznań, Wielkopolska
+1 DEAT
+2 DATE 1968-06-14
+2 PLAC Poznań, Polska
+1 OCCU Inżynier kolejnictwa
+1 NOTE Absolwent Politechniki Warszawskiej. Nadzorował rozbudowę węzła kolejowego w Poznaniu w latach 30. XX wieku.
+0 @I4@ INDI
+1 NAME Helena /Zielińska/
+2 GIVN Helena
+2 SURN Zielińska
+1 SEX F
+1 BIRT
+2 DATE 1908-07-15
+2 PLAC Gniezno, Wielkopolska
+1 DEAT
+2 DATE 1991-12-02
+2 PLAC Poznań, Polska
+1 OCCU Farmaceutka
+1 NOTE Prowadziła rodzinną aptekę przy Starym Rynku w Poznaniu. Zachowała pokaźną kolekcję listów i fotografii rodzinnych.
+0 @I5@ INDI
+1 NAME Tadeusz /Kowalski/
+2 GIVN Tadeusz
+2 SURN Kowalski
+1 SEX M
+1 BIRT
+2 DATE 1930-05-12
+2 PLAC Kraków, Polska
+1 DEAT
+2 DATE 2011-08-22
+2 PLAC Warszawa, Polska
+1 OCCU Architekt urbanista
+1 NOTE Projektant powojennych osiedli mieszkaniowych w Warszawie. Miłośnik fotografii analogowej oraz historii architektury.
+0 @I6@ INDI
+1 NAME Zofia /Kamińska/
+2 GIVN Zofia
+2 SURN Kamińska
+1 SEX F
+1 BIRT
+2 DATE 1934-11-29
+2 PLAC Lublin, Polska
+1 DEAT
+2 DATE 2019-03-10
+2 PLAC Warszawa, Polska
+1 OCCU Konserwator dzieł sztuki
+1 NOTE Brała udział w odbudowie i konserwacji fresków Zamku Królewskiego w Warszawie.
+0 @I7@ INDI
+1 NAME Jan /Nowak/
+2 GIVN Jan
+2 SURN Nowak
+1 SEX M
+1 BIRT
+2 DATE 1935-03-04
+2 PLAC Poznań, Polska
+1 DEAT
+2 DATE 2014-10-17
+2 PLAC Gdańsk, Polska
+1 OCCU Kapitan żeglugi wielkiej
+1 NOTE Służył na statkach Polskiej Marynarki Handlowej, odbył ponad 40 rejsów transatlantyckich z portu w Gdyni.
+0 @I8@ INDI
+1 NAME Barbara /Lewandowska/
+2 GIVN Barbara
+2 SURN Lewandowska
+1 SEX F
+1 BIRT
+2 DATE 1938-06-21
+2 PLAC Toruń, Polska
+1 OCCU Emerytowana bibliotekarka
+1 NOTE Przez 38 lat kierowała działem starodruków w Bibliotece Gdańskiej PAN. Aktywna pamiętnikarka rodu.
+0 @I9@ INDI
+1 NAME Marek /Kowalski/
+2 GIVN Marek
+2 SURN Kowalski
+1 SEX M
+1 BIRT
+2 DATE 1962-08-14
+2 PLAC Warszawa, Polska
+1 OCCU Lekarz kardiolog
+1 NOTE Ordynator oddziału kardiologii w Warszawie. Inicjator digitalizacji rodzinnego archiwum fotograficznego.
+0 @I10@ INDI
+1 NAME Katarzyna /Nowak/
+2 GIVN Katarzyna
+2 SURN Nowak
+1 SEX F
+1 BIRT
+2 DATE 1964-02-09
+2 PLAC Gdańsk, Polska
+1 OCCU Tłumaczka przysięgła
+1 NOTE Specjalizuje się w tłumaczeniach literatury skandynawskiej i niemieckich ksiąg metrykalnych z Pomorza.
+0 @I11@ INDI
+1 NAME Anna /Kowalska/
+2 GIVN Anna
+2 SURN Kowalska
+1 SEX F
+1 BIRT
+2 DATE 1992-05-19
+2 PLAC Warszawa, Polska
+1 OCCU Projektantka UX i badaczka genealogii
+1 NOTE Twórczyni cyfrowego drzewa genealogicznego rodziny Kowalskich i Nowaków. Łączy dokumenty z archiwów państwowych z analizą DNA.
+0 @I12@ INDI
+1 NAME Piotr /Mazur/
+2 GIVN Piotr
+2 SURN Mazur
+1 SEX M
+1 BIRT
+2 DATE 1990-10-03
+2 PLAC Wrocław, Polska
+1 OCCU Inżynier oprogramowania
+1 NOTE Współautor narzędzi do automatycznej archiwizacji drzew genealogicznych w repozytoriach GitHub.
+0 @I13@ INDI
+1 NAME Jakub /Kowalski/
+2 GIVN Jakub
+2 SURN Kowalski
+1 SEX M
+1 BIRT
+2 DATE 1995-12-11
+2 PLAC Warszawa, Polska
+1 OCCU Historyk i archiwista
+1 NOTE Doktorant na Uniwersytecie Warszawskim badający migracje ludności Galicji i Wielkopolski w XIX wieku.
+0 @I14@ INDI
+1 NAME Zuzanna /Mazur/
+2 GIVN Zuzanna
+2 SURN Mazur
+1 SEX F
+1 BIRT
+2 DATE 2022-04-07
+2 PLAC Warszawa, Polska
+1 OCCU Najmłodsze pokolenie
+1 NOTE Piąte udokumentowane pokolenie w kronice rodu Kowalskich, Nowaków i Mazurów.
+0 @F1@ FAM
+1 WIFE @I2@
+1 HUSB @I1@
+1 CHIL @I5@
+0 @F2@ FAM
+1 WIFE @I4@
+1 HUSB @I3@
+1 CHIL @I7@
+0 @F3@ FAM
+1 HUSB @I5@
+1 WIFE @I6@
+1 CHIL @I9@
+0 @F4@ FAM
+1 WIFE @I8@
+1 HUSB @I7@
+1 CHIL @I10@
+0 @F5@ FAM
+1 WIFE @I10@
+1 HUSB @I9@
+1 CHIL @I11@
+1 CHIL @I13@
+0 @F6@ FAM
+1 WIFE @I11@
+1 HUSB @I12@
+1 CHIL @I14@
+0 TRLR

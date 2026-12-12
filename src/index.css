@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --bg-canvas: #faf8f5;
+    --bg-surface: #ffffff;
+    --bg-subtle: #f3efe9;
+    --text-primary: #241d23;
+    --text-secondary: #5c535a;
+    --border-hairline: #e5dfd6;
+    --accent-coral: #e9642a;
+    --accent-coral-hover: #d3541d;
+    --accent-sage: #3f7a4a;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: 'Fraunces', Georgia, serif;
+  }
+
+  .font-mono-tabular {
+    font-family: 'JetBrains Mono', monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+/* Custom scrollbar for family tree canvas */
+.tree-canvas-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.tree-canvas-scroll::-webkit-scrollbar-track {
+  background: #f3efe9;
+}
+.tree-canvas-scroll::-webkit-scrollbar-thumb {
+  background: #d2c9be;
+  border-radius: 4px;
+}
+
+/* Print Stylesheet for A4 Family Chronicle & Tree */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 14mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #111111 !important;
+    font-size: 10.5pt;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

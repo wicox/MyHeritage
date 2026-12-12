@@ -1,0 +1,6 @@
+{
+  "name": "MyHeritage PL — Drzewo Genealogiczne i Kronika Rodzinna",
+  "description": "Polska platforma genealogiczna inspirowana MyHeritage.pl: interaktywne drzewo rodzinne, wyszukiwarka akt metrykalnych, analiza DNA, studio renowacji zdjęć oraz automatyzacja GitHub, eksport JSON, MS Word i druk.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

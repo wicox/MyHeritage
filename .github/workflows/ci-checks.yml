@@ -1,0 +1,39 @@
+name: Kontrola Jakości PR (CI Checks)
+
+on:
+  pull_request:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Weryfikacja TypeScript, JSON i kompilacji
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pobierz kod
+        uses: actions/checkout@v4
+
+      - name: Ustaw Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Zainstaluj zależności
+        run: npm ci
+
+      - name: Sprawdź typy TypeScript
+        run: npm run lint
+
+      - name: Zweryfikuj strukturę danych genealogicznych JSON
+        run: npm run tree:validate
+
+      - name: Testuj konwersję GEDCOM
+        run: npm run tree:gedcom
+
+      - name: Testowa kompilacja produkcyjna
+        run: npm run build
