@@ -1,19 +1,22 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
+  Camera,
   Dna,
   FileJson,
   FileText,
   GitBranch,
   Image as ImageIcon,
   Printer,
+  RefreshCw,
   Search,
   TreePine,
   Upload,
 } from 'lucide-react';
 import { HERITAGE_IMAGES } from '../data/assets';
 import { AppSection, FamilyProjectData } from '../types/genealogy';
+import { computeTreeLayout } from '../utils/treeLayout';
 
 interface LandingHomeProps {
   project: FamilyProjectData;
@@ -42,6 +45,14 @@ export const LandingHome: React.FC<LandingHomeProps> = ({
   onExportWord,
   onPrintChronicle,
 }) => {
+  const previewLayout = useMemo(() => {
+    const threeGenPeople = project.people.filter(
+      (p) => p.generation >= -1 && p.generation <= 1
+    );
+    const list = threeGenPeople.length >= 3 ? threeGenPeople : project.people;
+    return computeTreeLayout(project.people, list);
+  }, [project.people]);
+
   const [selfFirst, setSelfFirst] = useState('Marek');
   const [selfLast, setSelfLast] = useState('Zieliński');
   const [selfBirth, setSelfBirth] = useState('1988-06-14');
@@ -257,6 +268,141 @@ export const LandingHome: React.FC<LandingHomeProps> = ({
             <p className="mt-1 text-xs text-[#5C535A]">
               Automatyczna kompilacja GitHub deploy.yml
             </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Interactive Live MyHeritage Tree Preview */}
+      <section className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
+        <div className="overflow-hidden rounded-2xl border border-[#E5DFD6] bg-white">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#ECE6DD] px-6 py-4">
+            <div>
+              <p className="text-xs font-medium text-[#E9642A]">
+                Podgląd na żywo · {project.treeName}
+              </p>
+              <h2 className="mt-0.5 font-display text-2xl font-semibold text-[#241D23]">
+                Widok drzewa genealogicznego (Pokolenia: 3+)
+              </h2>
+            </div>
+            <button
+              onClick={() => onNavigate('tree')}
+              className="inline-flex items-center gap-2 rounded-lg bg-[#E9642A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#D3541D] whitespace-nowrap"
+            >
+              <TreePine className="h-4 w-4" />
+              <span>Otwórz pełny edytor drzewa</span>
+            </button>
+          </div>
+
+          <div className="tree-canvas-scroll overflow-x-auto bg-[#F3F4F6] p-4 sm:p-6">
+            <div
+              style={{
+                width: previewLayout.canvasWidth,
+                height: previewLayout.canvasHeight,
+              }}
+              className="relative mx-auto"
+            >
+              <svg
+                width={previewLayout.canvasWidth}
+                height={previewLayout.canvasHeight}
+                className="pointer-events-none absolute inset-0"
+              >
+                {previewLayout.spouseEdges.map((edge) => (
+                  <line
+                    key={edge.id}
+                    x1={edge.x1}
+                    y1={edge.y1}
+                    x2={edge.x2}
+                    y2={edge.y2}
+                    stroke="#B8BEC5"
+                    strokeWidth={1.6}
+                  />
+                ))}
+                {previewLayout.parentChildEdges.map((edge) => (
+                  <path
+                    key={edge.id}
+                    d={edge.path}
+                    fill="none"
+                    stroke="#B8BEC5"
+                    strokeWidth={1.6}
+                    strokeLinecap="round"
+                  />
+                ))}
+              </svg>
+
+              {previewLayout.cards.map(({ person, x, y, width, height }) => {
+                const isMale = person.gender === 'M';
+                const birthYear = person.birthDate ? person.birthDate.slice(0, 4) : '';
+                const deathYear =
+                  !person.isLiving && person.deathDate ? person.deathDate.slice(0, 4) : '';
+                const years =
+                  birthYear && deathYear
+                    ? `${birthYear} – ${deathYear}`
+                    : birthYear || '';
+
+                return (
+                  <button
+                    key={person.id}
+                    type="button"
+                    onClick={() => onNavigate('tree')}
+                    style={{ left: x, top: y, width, height }}
+                    className={`absolute flex items-center gap-2.5 rounded-[10px] border-[1.8px] bg-white px-2.5 py-2 text-left shadow-[0_1px_4px_rgba(0,0,0,0.05)] transition-shadow hover:shadow-md ${
+                      isMale ? 'border-[#2BB3D6]' : 'border-[#F28B8C]'
+                    }`}
+                  >
+                    <span className="absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#35B85B] text-white">
+                      <RefreshCw className="h-2.5 w-2.5" />
+                    </span>
+
+                    <div className="relative h-12 w-12 shrink-0">
+                      <div className="h-12 w-12 overflow-hidden rounded-full border border-[#E2E5E9] bg-[#ECEEEF]">
+                        {person.photoUrl ? (
+                          <img
+                            src={person.photoUrl}
+                            alt={`${person.firstName} ${person.lastName}`}
+                            referrerPolicy="no-referrer"
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <svg viewBox="0 0 48 48" className="h-full w-full" aria-hidden="true">
+                            <circle cx="24" cy="24" r="24" fill="#E6E8EB" />
+                            {person.gender === 'F' ? (
+                              <path
+                                fill="#FFFFFF"
+                                d="M24 10c-5.2 0-9 3.8-9 9.2 0 2.6.8 5.2 1.8 6.8.3.5.7.9 1.2 1.2v1.2c-4.9 1.4-8.8 5.1-9.6 10.6h31.2c-.8-5.5-4.7-9.2-9.6-10.6v-1.2c.5-.3.9-.7 1.2-1.2 1-1.6 1.8-4.2 1.8-6.8 0-5.4-3.8-9.2-9-9.2z"
+                              />
+                            ) : (
+                              <g fill="#FFFFFF">
+                                <circle cx="24" cy="18" r="7.5" />
+                                <path d="M10.5 39c1.1-5.6 6.1-9.5 13.5-9.5s12.4 3.9 13.5 9.5H10.5z" />
+                              </g>
+                            )}
+                          </svg>
+                        )}
+                      </div>
+                      <span className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full border border-[#D4D8DD] bg-white text-[#5C636B]">
+                        <Camera className="h-2.5 w-2.5" />
+                      </span>
+                    </div>
+
+                    <div className="min-w-0 flex-1 pr-3">
+                      <p className="truncate text-[13px] font-semibold leading-tight text-[#24272B]">
+                        {person.firstName} {person.lastName}
+                      </p>
+                      {person.maidenName && (
+                        <p className="mt-0.5 truncate text-[11px] leading-tight text-[#525860]">
+                          (z d. {person.maidenName})
+                        </p>
+                      )}
+                      {years && (
+                        <p className="mt-0.5 text-[11.5px] font-medium text-[#5A6068] tabular-nums">
+                          {years}
+                        </p>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </section>
