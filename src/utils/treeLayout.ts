@@ -65,8 +65,6 @@ export function computeTreeLayout(
     };
   }
 
-  const visibleIds = new Set(visiblePeople.map((p) => p.id));
-  const personById = new Map(visiblePeople.map((p) => [p.id, p]));
   const gens = Array.from(new Set(visiblePeople.map((p) => p.generation))).sort((a, b) => a - b);
 
   // Build spouse-paired units per generation
@@ -82,16 +80,15 @@ export function computeTreeLayout(
       if (visited.has(p.id)) continue;
       visited.add(p.id);
 
-      const spouseId = p.spouseIds.find(
-        (sid) =>
-          visibleIds.has(sid) &&
-          !visited.has(sid) &&
-          personById.get(sid)?.generation === gen
+      const spouse = genPeople.find(
+        (other) =>
+          other.id !== p.id &&
+          !visited.has(other.id) &&
+          (p.spouseIds.includes(other.id) || other.spouseIds.includes(p.id))
       );
 
       let members: Person[] = [p];
-      if (spouseId) {
-        const spouse = personById.get(spouseId)!;
+      if (spouse) {
         visited.add(spouse.id);
         // Place male left, female right (classic MyHeritage ordering)
         members = p.gender === 'M' || spouse.gender === 'F' ? [p, spouse] : [spouse, p];

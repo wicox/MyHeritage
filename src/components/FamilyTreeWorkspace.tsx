@@ -5,6 +5,7 @@ import {
   FileJson,
   FileText,
   FolderOpen,
+  Link2,
   Maximize2,
   Plus,
   Printer,
@@ -12,8 +13,10 @@ import {
   Search,
   Sparkles,
   Trash2,
+  Unlink,
   UserPlus,
   Users,
+  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -76,6 +79,14 @@ export const FamilyTreeWorkspace: React.FC<FamilyTreeWorkspaceProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [newSourceText, setNewSourceText] = useState('');
+  const [linkMode, setLinkMode] = useState<{
+    sourceId: string;
+    relation: 'spouse' | 'parent' | 'child';
+  } | null>(null);
+  const [pickSpouseId, setPickSpouseId] = useState('');
+  const [pickParentId, setPickParentId] = useState('');
+  const [pickChildId, setPickChildId] = useState('');
+  const [relationFeedback, setRelationFeedback] = useState<string | null>(null);
   const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
   const dragRef = useRef<{ active: boolean; startX: number; startY: number; origX: number; origY: number }>({
     active: false,
@@ -179,6 +190,7 @@ export const FamilyTreeWorkspace: React.FC<FamilyTreeWorkspaceProps> = ({
     let nextPeople = [...project.people];
 
     if (relation === 'parent') {
+      const existingParentId = targetPerson.parentIds[0];
       const newParent: Person = {
         id: newId,
         firstName: gender === 'M' ? 'Nowy Ojciec' : 'Nowa Matka',
@@ -188,14 +200,18 @@ export const FamilyTreeWorkspace: React.FC<FamilyTreeWorkspaceProps> = ({
         isLiving: false,
         generation: targetPerson.generation - 1,
         parentIds: [],
-        spouseIds: [],
+        spouseIds: existingParentId ? [existingParentId] : [],
         sources: [],
       };
-      nextPeople = nextPeople.map((p) =>
-        p.id === targetPerson.id
-          ? { ...p, parentIds: [...p.parentIds.slice(0, 1), newId] }
-          : p
-      );
+      nextPeople = nextPeople.map((p) => {
+        if (p.id === targetPerson.id) {
+          return { ...p, parentIds: [...p.parentIds.slice(0, 1), newId] };
+        }
+        if (existingParentId && p.id === existingParentId) {
+          return { ...p, spouseIds: Array.from(new Set([...p.spouseIds, newId])) };
+        }
+        return p;
+      });
       nextPeople.push(newParent);
     } else if (relation === 'spouse') {
       const newSpouse: Person = {
@@ -238,6 +254,136 @@ export const FamilyTreeWorkspace: React.FC<FamilyTreeWorkspaceProps> = ({
       people: nextPeople,
     });
     setSelectedPersonId(newId);
+  };
+
+  const showRelationNotice = (msg: string) => {
+    setRelationFeedback(msg);
+    setTimeout(() => {
+      setRelationFeedback((prev) => (prev === msg ? null : prev));
+    }, 3500);
+  };
+
+  const linkExistingSpouses = (personAId: string, personBId: string) => {
+    if (!personAId || !personBId || personAId === personBId) return;
+    const personA = project.people.find((p) => p.id === personAId);
+    const personB = project.people.find((p) => p.id === personBId);
+    if (!personA || !personB) return;
+
+    const nextPeople = project.people.map((p) => {
+      if (p.id === personAId) {
+        return {
+          ...p,
+          spouseIds: Array.from(new Set([...p.spouseIds, personBId])),
+        };
+      }
+      if (p.id === personBId) {
+        return {
+          ...p,
+          generation: personA.generation,
+          spouseIds: Array.from(new Set([...p.spouseIds, personAId])),
+        };
+      }
+      return p;
+    });
+
+    onSelectProject({
+      ...project,
+      updatedAt: new Date().toISOString(),
+      people: nextPeople,
+    });
+    setPickSpouseId('');
+    showRelationNotice(
+      `Połączono małżonków: ${personA.firstName} ${personA.lastName} ↔ ${personB.firstName} ${personB.lastName}.`
+    );
+  };
+
+  const unlinkSpouses = (personAId: string, personBId: string) => {
+    const nextPeople = project.people.map((p) => {
+      if (p.id === personAId) {
+        return { ...p, spouseIds: p.spouseIds.filter((id) => id !== personBId) };
+      }
+      if (p.id === personBId) {
+        return { ...p, spouseIds: p.spouseIds.filter((id) => id !== personAId) };
+      }
+      return p;
+    });
+
+    onSelectProject({
+      ...project,
+      updatedAt: new Date().toISOString(),
+      people: nextPeople,
+    });
+    showRelationNotice('Rozłączono relację małżeńską.');
+  };
+
+  const linkParentChild = (parentId: string, childId: string) => {
+    if (!parentId || !childId || parentId === childId) return;
+    const parent = project.people.find((p) => p.id === parentId);
+    const child = project.people.find((p) => p.id === childId);
+    if (!parent || !child) return;
+    if (parent.parentIds.includes(childId)) {
+      showRelationNotice('Nie można utworzyć cyklu rodzic-dziecko.');
+      return;
+    }
+
+    const updatedParentIds = Array.from(new Set([...child.parentIds, parentId])).slice(-2);
+
+    const nextPeople = project.people.map((p) => {
+      if (p.id === childId) {
+        return {
+          ...p,
+          generation: parent.generation + 1,
+          parentIds: updatedParentIds,
+        };
+      }
+      return p;
+    });
+
+    onSelectProject({
+      ...project,
+      updatedAt: new Date().toISOString(),
+      people: nextPeople,
+    });
+    setPickParentId('');
+    setPickChildId('');
+    showRelationNotice(
+      `Połączono relację rodzic–dziecko: ${parent.firstName} ${parent.lastName} → ${child.firstName} ${child.lastName}.`
+    );
+  };
+
+  const unlinkParentChild = (parentId: string, childId: string) => {
+    const nextPeople = project.people.map((p) =>
+      p.id === childId
+        ? { ...p, parentIds: p.parentIds.filter((id) => id !== parentId) }
+        : p
+    );
+
+    onSelectProject({
+      ...project,
+      updatedAt: new Date().toISOString(),
+      people: nextPeople,
+    });
+    showRelationNotice('Rozłączono relację rodzic–dziecko.');
+  };
+
+  const handleCardClick = (clickedPerson: Person) => {
+    if (linkMode) {
+      if (linkMode.sourceId === clickedPerson.id) {
+        setLinkMode(null);
+        return;
+      }
+      if (linkMode.relation === 'spouse') {
+        linkExistingSpouses(linkMode.sourceId, clickedPerson.id);
+      } else if (linkMode.relation === 'parent') {
+        linkParentChild(clickedPerson.id, linkMode.sourceId);
+      } else {
+        linkParentChild(linkMode.sourceId, clickedPerson.id);
+      }
+      setLinkMode(null);
+      return;
+    }
+    setSelectedPersonId(clickedPerson.id);
+    setConfirmDeleteId(null);
   };
 
   const deletePerson = (id: string) => {
@@ -419,7 +565,27 @@ export const FamilyTreeWorkspace: React.FC<FamilyTreeWorkspaceProps> = ({
             </div>
 
             {viewMode === 'pedigree' && (
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                {selectedPerson && (
+                  <button
+                    onClick={() =>
+                      setLinkMode((prev) =>
+                        prev
+                          ? null
+                          : { sourceId: selectedPerson.id, relation: 'spouse' }
+                      )
+                    }
+                    className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+                      linkMode
+                        ? 'border-[#E9642A] bg-[#E9642A] text-white'
+                        : 'border-[#DCD4C8] bg-white text-[#241D23] hover:border-[#E9642A]'
+                    }`}
+                  >
+                    <Link2 className="h-3.5 w-3.5" />
+                    <span>{linkMode ? 'Anuluj łączenie' : 'Połącz osoby'}</span>
+                  </button>
+                )}
+
                 <div className="flex items-center gap-1.5 text-xs text-[#5C535A]">
                   <span>Pokolenia:</span>
                   <select
@@ -465,6 +631,55 @@ export const FamilyTreeWorkspace: React.FC<FamilyTreeWorkspaceProps> = ({
               </div>
             )}
           </div>
+
+          {/* Click-to-Link Interactive Banner */}
+          {viewMode === 'pedigree' && linkMode && (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F6B495] bg-[#FDF4EF] px-5 py-2.5 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <Link2 className="h-4 w-4 text-[#E9642A]" />
+                <span className="font-semibold text-[#241D23]">
+                  Łączenie dla:{' '}
+                  {
+                    project.people.find((p) => p.id === linkMode.sourceId)?.firstName
+                  }{' '}
+                  {
+                    project.people.find((p) => p.id === linkMode.sourceId)?.lastName
+                  }
+                </span>
+                <span className="text-[#5C535A]">
+                  — wybierz typ relacji, a następnie kliknij drugą osobę na drzewie:
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {(
+                  [
+                    { id: 'spouse', label: 'Małżonek' },
+                    { id: 'parent', label: 'Jej/Jego Rodzic' },
+                    { id: 'child', label: 'Jej/Jego Dziecko' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    onClick={() => setLinkMode({ ...linkMode, relation: opt.id })}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                      linkMode.relation === opt.id
+                        ? 'bg-[#E9642A] text-white'
+                        : 'border border-[#DCD4C8] bg-white text-[#241D23]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+                <button
+                  onClick={() => setLinkMode(null)}
+                  className="ml-1 rounded-md p-1 text-[#5C535A] hover:text-[#241D23]"
+                  aria-label="Zamknij tryb łączenia"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          )}
 
           {viewMode === 'pedigree' ? (
             <div
@@ -541,16 +756,15 @@ export const FamilyTreeWorkspace: React.FC<FamilyTreeWorkspaceProps> = ({
                       >
                         <button
                           type="button"
-                          onClick={() => {
-                            setSelectedPersonId(person.id);
-                            setConfirmDeleteId(null);
-                          }}
+                          onClick={() => handleCardClick(person)}
                           className={`relative flex h-full w-full items-center gap-2.5 rounded-[10px] bg-white px-2.5 py-2 text-left transition-shadow ${
                             isMale ? 'border-[#2BB3D6]' : 'border-[#F28B8C]'
                           } ${
-                            isSelected
-                              ? 'border-[2.5px] shadow-[0_6px_18px_rgba(36,29,35,0.14)] ring-2 ring-black/5'
-                              : 'border-[1.8px] shadow-[0_1px_4px_rgba(0,0,0,0.05)] hover:shadow-md'
+                            linkMode && linkMode.sourceId !== person.id
+                              ? 'border-[2px] ring-2 ring-[#E9642A]/50 hover:ring-[#E9642A]'
+                              : isSelected
+                                ? 'border-[2.5px] shadow-[0_6px_18px_rgba(36,29,35,0.14)] ring-2 ring-black/5'
+                                : 'border-[1.8px] shadow-[0_1px_4px_rgba(0,0,0,0.05)] hover:shadow-md'
                           }`}
                         >
                           {/* Smart Match Green Circular Icon at Top-Right */}
@@ -615,9 +829,9 @@ export const FamilyTreeWorkspace: React.FC<FamilyTreeWorkspaceProps> = ({
                           </div>
                         </button>
 
-                        {/* Quick Hover Add Handles on Card */}
-                        {isSelected && (
-                          <div className="mt-1 flex justify-center gap-1">
+                        {/* Quick Hover Add & Link Handles on Card */}
+                        {isSelected && !linkMode && (
+                          <div className="mt-1 flex flex-wrap justify-center gap-1">
                             {person.parentIds.length < 2 && (
                               <button
                                 onClick={() =>
@@ -645,6 +859,14 @@ export const FamilyTreeWorkspace: React.FC<FamilyTreeWorkspaceProps> = ({
                               className="rounded bg-[#241D23] px-2 py-0.5 text-[10px] font-medium text-white shadow-sm hover:bg-[#E9642A]"
                             >
                               + Dziecko
+                            </button>
+                            <button
+                              onClick={() =>
+                                setLinkMode({ sourceId: person.id, relation: 'spouse' })
+                              }
+                              className="rounded bg-[#E9642A] px-2 py-0.5 text-[10px] font-medium text-white shadow-sm hover:bg-[#D3541D]"
+                            >
+                              Połącz
                             </button>
                           </div>
                         )}
@@ -742,7 +964,7 @@ export const FamilyTreeWorkspace: React.FC<FamilyTreeWorkspaceProps> = ({
               {/* Quick Add Relatives */}
               <div className="mt-4">
                 <p className="mb-2 text-xs font-medium text-[#5C535A]">
-                  Dodaj krewnego do wybranej osoby
+                  Utwórz nową osobę w relacji
                 </p>
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -779,6 +1001,237 @@ export const FamilyTreeWorkspace: React.FC<FamilyTreeWorkspaceProps> = ({
                     <Plus className="h-3.5 w-3.5 text-[#E9642A]" />
                     <span>+ Dziecko</span>
                   </button>
+                </div>
+              </div>
+
+              {/* Interactive Relationship Editor (Connect / Disconnect Existing People) */}
+              <div className="mt-5 space-y-3.5 rounded-xl border border-[#E5DFD6] bg-[#FAF8F5] p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-xs font-semibold text-[#241D23]">
+                    <Link2 className="h-3.5 w-3.5 text-[#E9642A]" />
+                    <span>Relacje między osobami (Połącz / Rozłącz)</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLinkMode({ sourceId: selectedPerson.id, relation: 'spouse' })
+                    }
+                    className="text-[11px] font-semibold text-[#E9642A] hover:underline"
+                  >
+                    Wskaż na drzewie
+                  </button>
+                </div>
+
+                {relationFeedback && (
+                  <p className="rounded-lg bg-[#E5EFE7] px-2.5 py-1.5 text-[11px] font-medium text-[#166534]">
+                    {relationFeedback}
+                  </p>
+                )}
+
+                {/* Generation Level Selector */}
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[11px] font-medium text-[#5C535A]">
+                    Poziom pokolenia
+                  </label>
+                  <select
+                    value={selectedPerson.generation}
+                    onChange={(e) => updatePersonField('generation', Number(e.target.value))}
+                    className="rounded-md border border-[#DCD4C8] bg-white px-2 py-1 text-xs text-[#241D23] focus:border-[#E9642A] focus:outline-none"
+                  >
+                    <option value={-3}>-3 · Prababcie / Pradziadkowie</option>
+                    <option value={-2}>-2 · Pradziadkowie</option>
+                    <option value={-1}>-1 · Dziadkowie</option>
+                    <option value={0}>0 · Rodzice</option>
+                    <option value={1}>1 · Pokolenie główne</option>
+                    <option value={2}>2 · Dzieci</option>
+                    <option value={3}>3 · Wnuki</option>
+                  </select>
+                </div>
+
+                {/* Spouses */}
+                <div className="space-y-1.5 border-t border-[#E5DFD6] pt-2.5">
+                  <p className="text-[11px] font-semibold text-[#5C535A]">Małżonkowie / Partnerzy</p>
+                  {project.people
+                    .filter(
+                      (other) =>
+                        other.id !== selectedPerson.id &&
+                        (selectedPerson.spouseIds.includes(other.id) ||
+                          other.spouseIds.includes(selectedPerson.id))
+                    )
+                    .map((sp) => (
+                      <div
+                        key={sp.id}
+                        className="flex items-center justify-between rounded-lg border border-[#E5DFD6] bg-white px-2.5 py-1.5 text-xs"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPersonId(sp.id)}
+                          className="truncate font-medium text-[#241D23] hover:text-[#E9642A]"
+                        >
+                          {sp.firstName} {sp.lastName}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => unlinkSpouses(selectedPerson.id, sp.id)}
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-[#B91C1C] hover:underline shrink-0"
+                        >
+                          <Unlink className="h-3 w-3" />
+                          <span>Rozłącz</span>
+                        </button>
+                      </div>
+                    ))}
+                  <div className="flex gap-1.5">
+                    <select
+                      value={pickSpouseId}
+                      onChange={(e) => setPickSpouseId(e.target.value)}
+                      aria-label="Wybierz osobę do połączenia jako małżonka"
+                      className="min-w-0 flex-1 rounded-lg border border-[#DCD4C8] bg-white px-2 py-1 text-xs text-[#241D23] focus:border-[#E9642A] focus:outline-none"
+                    >
+                      <option value="">Połącz istniejącą osobę...</option>
+                      {project.people
+                        .filter(
+                          (other) =>
+                            other.id !== selectedPerson.id &&
+                            !selectedPerson.spouseIds.includes(other.id) &&
+                            !other.spouseIds.includes(selectedPerson.id)
+                        )
+                        .map((other) => (
+                          <option key={other.id} value={other.id}>
+                            {other.firstName} {other.lastName} (
+                            {other.birthDate?.slice(0, 4) || '?'})
+                          </option>
+                        ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={!pickSpouseId}
+                      onClick={() => linkExistingSpouses(selectedPerson.id, pickSpouseId)}
+                      className="rounded-lg bg-[#241D23] px-2.5 py-1 text-xs font-medium text-white disabled:opacity-40 hover:bg-[#E9642A] shrink-0"
+                    >
+                      Połącz
+                    </button>
+                  </div>
+                </div>
+
+                {/* Parents */}
+                <div className="space-y-1.5 border-t border-[#E5DFD6] pt-2.5">
+                  <p className="text-[11px] font-semibold text-[#5C535A]">Rodzice (maks. 2)</p>
+                  {selectedPerson.parentIds
+                    .map((pid) => project.people.find((p) => p.id === pid))
+                    .filter((p): p is Person => Boolean(p))
+                    .map((par) => (
+                      <div
+                        key={par.id}
+                        className="flex items-center justify-between rounded-lg border border-[#E5DFD6] bg-white px-2.5 py-1.5 text-xs"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPersonId(par.id)}
+                          className="truncate font-medium text-[#241D23] hover:text-[#E9642A]"
+                        >
+                          {par.firstName} {par.lastName}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => unlinkParentChild(par.id, selectedPerson.id)}
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-[#B91C1C] hover:underline shrink-0"
+                        >
+                          <Unlink className="h-3 w-3" />
+                          <span>Rozłącz</span>
+                        </button>
+                      </div>
+                    ))}
+                  {selectedPerson.parentIds.length < 2 && (
+                    <div className="flex gap-1.5">
+                      <select
+                        value={pickParentId}
+                        onChange={(e) => setPickParentId(e.target.value)}
+                        aria-label="Wybierz istniejącą osobę jako rodzica"
+                        className="min-w-0 flex-1 rounded-lg border border-[#DCD4C8] bg-white px-2 py-1 text-xs text-[#241D23] focus:border-[#E9642A] focus:outline-none"
+                      >
+                        <option value="">Przypisz istniejącego rodzica...</option>
+                        {project.people
+                          .filter(
+                            (other) =>
+                              other.id !== selectedPerson.id &&
+                              !selectedPerson.parentIds.includes(other.id)
+                          )
+                          .map((other) => (
+                            <option key={other.id} value={other.id}>
+                              {other.firstName} {other.lastName} (
+                              {other.birthDate?.slice(0, 4) || '?'})
+                            </option>
+                          ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={!pickParentId}
+                        onClick={() => linkParentChild(pickParentId, selectedPerson.id)}
+                        className="rounded-lg bg-[#241D23] px-2.5 py-1 text-xs font-medium text-white disabled:opacity-40 hover:bg-[#E9642A] shrink-0"
+                      >
+                        Połącz
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Children */}
+                <div className="space-y-1.5 border-t border-[#E5DFD6] pt-2.5">
+                  <p className="text-[11px] font-semibold text-[#5C535A]">Dzieci</p>
+                  {project.people
+                    .filter((ch) => ch.parentIds.includes(selectedPerson.id))
+                    .map((ch) => (
+                      <div
+                        key={ch.id}
+                        className="flex items-center justify-between rounded-lg border border-[#E5DFD6] bg-white px-2.5 py-1.5 text-xs"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPersonId(ch.id)}
+                          className="truncate font-medium text-[#241D23] hover:text-[#E9642A]"
+                        >
+                          {ch.firstName} {ch.lastName}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => unlinkParentChild(selectedPerson.id, ch.id)}
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-[#B91C1C] hover:underline shrink-0"
+                        >
+                          <Unlink className="h-3 w-3" />
+                          <span>Rozłącz</span>
+                        </button>
+                      </div>
+                    ))}
+                  <div className="flex gap-1.5">
+                    <select
+                      value={pickChildId}
+                      onChange={(e) => setPickChildId(e.target.value)}
+                      aria-label="Wybierz istniejącą osobę jako dziecko"
+                      className="min-w-0 flex-1 rounded-lg border border-[#DCD4C8] bg-white px-2 py-1 text-xs text-[#241D23] focus:border-[#E9642A] focus:outline-none"
+                    >
+                      <option value="">Przypisz istniejące dziecko...</option>
+                      {project.people
+                        .filter(
+                          (other) =>
+                            other.id !== selectedPerson.id &&
+                            !other.parentIds.includes(selectedPerson.id)
+                        )
+                        .map((other) => (
+                          <option key={other.id} value={other.id}>
+                            {other.firstName} {other.lastName} (
+                            {other.birthDate?.slice(0, 4) || '?'})
+                          </option>
+                        ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={!pickChildId}
+                      onClick={() => linkParentChild(selectedPerson.id, pickChildId)}
+                      className="rounded-lg bg-[#241D23] px-2.5 py-1 text-xs font-medium text-white disabled:opacity-40 hover:bg-[#E9642A] shrink-0"
+                    >
+                      Połącz
+                    </button>
+                  </div>
                 </div>
               </div>
 
