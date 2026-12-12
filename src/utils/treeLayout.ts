@@ -3,8 +3,8 @@ import { Person } from '../types/genealogy';
 export const TREE_CARD_W = 224;
 export const TREE_CARD_H = 78;
 export const SPOUSE_GAP = 22;
-export const UNIT_GAP = 32;
-export const GEN_STEP_Y = 148;
+export const UNIT_GAP = 34;
+export const GEN_STEP_Y = 154;
 export const CANVAS_PAD_X = 56;
 export const CANVAS_PAD_Y = 44;
 
@@ -70,6 +70,7 @@ export function computeTreeLayout(
   // Build spouse-paired units per generation
   const unitsByGen = new Map<number, LayoutUnit[]>();
   const unitByPersonId = new Map<string, LayoutUnit>();
+  const memberOffsetInUnit = new Map<string, number>();
   const visited = new Set<string>();
 
   for (const gen of gens) {
@@ -90,7 +91,7 @@ export function computeTreeLayout(
       let members: Person[] = [p];
       if (spouse) {
         visited.add(spouse.id);
-        // Place male left, female right (classic MyHeritage ordering)
+        // Classic MyHeritage ordering: male left, female right
         members = p.gender === 'M' || spouse.gender === 'F' ? [p, spouse] : [spouse, p];
       }
 
@@ -103,7 +104,10 @@ export function computeTreeLayout(
       };
 
       units.push(unit);
-      members.forEach((m) => unitByPersonId.set(m.id, unit));
+      members.forEach((m, idx) => {
+        unitByPersonId.set(m.id, unit);
+        memberOffsetInUnit.set(m.id, idx * (TREE_CARD_W + SPOUSE_GAP) + TREE_CARD_W / 2);
+      });
     }
 
     unitsByGen.set(gen, units);
@@ -119,37 +123,48 @@ export function computeTreeLayout(
     }
   }
 
-  const getUnitCenter = (u: LayoutUnit) => u.x + u.width / 2;
-
-  const getChildrenUnits = (u: LayoutUnit): LayoutUnit[] => {
-    const memberIds = new Set(u.members.map((m) => m.id));
-    const childUnits = new Set<LayoutUnit>();
-    for (const p of visiblePeople) {
-      if (p.generation === u.generation + 1 && p.parentIds.some((pid) => memberIds.has(pid))) {
-        const cu = unitByPersonId.get(p.id);
-        if (cu) childUnits.add(cu);
-      }
-    }
-    return Array.from(childUnits);
+  const getPersonCenterX = (personId: string): number | null => {
+    const u = unitByPersonId.get(personId);
+    if (!u) return null;
+    return u.x + (memberOffsetInUnit.get(personId) ?? TREE_CARD_W / 2);
   };
 
-  const getParentPreferredX = (u: LayoutUnit): number | null => {
+  const getUnitCenter = (u: LayoutUnit) => u.x + u.width / 2;
+
+  // Center parents directly over their own child CARDS (not entire spouse unit of the child)
+  const getOwnChildrenCardXs = (u: LayoutUnit): number[] => {
+    const memberIds = new Set(u.members.map((m) => m.id));
     const xs: number[] = [];
+    for (const p of visiblePeople) {
+      if (p.generation === u.generation + 1 && p.parentIds.some((pid) => memberIds.has(pid))) {
+        const cx = getPersonCenterX(p.id);
+        if (cx !== null) xs.push(cx);
+      }
+    }
+    return xs;
+  };
+
+  // For a child unit, compute preferred center X from its parents' positions.
+  // If a spouse unit has two members with different parents, member 0 pulls from left and member 1 from right.
+  const getParentPreferredUnitX = (u: LayoutUnit): number | null => {
+    const parentCenters: number[] = [];
     for (const m of u.members) {
+      const mParents: number[] = [];
       for (const pid of m.parentIds) {
         const pu = unitByPersonId.get(pid);
         if (pu) {
-          // Point directly to parent card center or couple midpoint
-          if (pu.members.length === 2) {
-            xs.push(getUnitCenter(pu));
-          } else {
-            xs.push(pu.x + TREE_CARD_W / 2);
-          }
+          mParents.push(pu.members.length === 2 ? getUnitCenter(pu) : getPersonCenterX(pid) ?? getUnitCenter(pu));
         }
       }
+      if (mParents.length > 0) {
+        const avgParent = mParents.reduce((a, b) => a + b, 0) / mParents.length;
+        // Adjust for member's horizontal offset inside the unit so unit centers properly
+        const offset = memberOffsetInUnit.get(m.id) ?? TREE_CARD_W / 2;
+        parentCenters.push(avgParent - offset + u.width / 2);
+      }
     }
-    if (xs.length === 0) return null;
-    return xs.reduce((a, b) => a + b, 0) / xs.length;
+    if (parentCenters.length === 0) return null;
+    return parentCenters.reduce((a, b) => a + b, 0) / parentCenters.length;
   };
 
   const resolveOverlaps = (units: LayoutUnit[]) => {
@@ -164,30 +179,30 @@ export function computeTreeLayout(
     }
   };
 
-  // Iterative barycenter alignment (bottom-up & top-down)
-  for (let pass = 0; pass < 5; pass++) {
-    // Bottom-up: center parents over their children
+  // Iterative alignment passes (bottom-up then top-down) using exact child card positions
+  for (let pass = 0; pass < 8; pass++) {
+    // Bottom-up: align parent units over their actual child cards
     for (let gi = gens.length - 2; gi >= 0; gi--) {
       const units = unitsByGen.get(gens[gi]) || [];
       for (const u of units) {
-        const children = getChildrenUnits(u);
-        if (children.length > 0) {
-          const minChildCenter = Math.min(...children.map(getUnitCenter));
-          const maxChildCenter = Math.max(...children.map(getUnitCenter));
-          const targetCenter = (minChildCenter + maxChildCenter) / 2;
+        const childXs = getOwnChildrenCardXs(u);
+        if (childXs.length > 0) {
+          const minX = Math.min(...childXs);
+          const maxX = Math.max(...childXs);
+          const targetCenter = (minX + maxX) / 2;
           u.x = targetCenter - u.width / 2;
         }
       }
       resolveOverlaps(units);
     }
 
-    // Top-down: center children under their parents
+    // Top-down: align child units under their parent units
     for (let gi = 1; gi < gens.length; gi++) {
       const units = unitsByGen.get(gens[gi]) || [];
       for (const u of units) {
-        const pref = getParentPreferredX(u);
-        if (pref !== null) {
-          u.x = pref - u.width / 2;
+        const prefCenter = getParentPreferredUnitX(u);
+        if (prefCenter !== null) {
+          u.x = prefCenter - u.width / 2;
         }
       }
       resolveOverlaps(units);
@@ -247,6 +262,25 @@ export function computeTreeLayout(
     }
   });
 
+  // Assign distinct horizontal busY rail offsets per parent couple inside each generation gap
+  // so two unrelated families never visually merge their horizontal connector lines!
+  const familyKeyOrderByChildGen = new Map<number, string[]>();
+  for (const child of visiblePeople) {
+    const childCard = cardByPersonId.get(child.id);
+    if (!childCard) continue;
+    const visibleParentIds = child.parentIds
+      .filter((pid) => cardByPersonId.has(pid))
+      .sort();
+    if (visibleParentIds.length === 0) continue;
+
+    const famKey = visibleParentIds.join('|');
+    const list = familyKeyOrderByChildGen.get(child.generation) || [];
+    if (!list.includes(famKey)) {
+      list.push(famKey);
+      familyKeyOrderByChildGen.set(child.generation, list);
+    }
+  }
+
   // Build curved MyHeritage parent-child SVG connectors
   const parentChildEdges: ParentChildEdge[] = [];
 
@@ -286,14 +320,34 @@ export function computeTreeLayout(
 
     const targetX = childCard.x + TREE_CARD_W / 2;
     const targetY = childCard.y;
-    const busY = childCard.y - (GEN_STEP_Y - TREE_CARD_H) / 2;
+
+    const famKey = visibleParents
+      .map((c) => c.person.id)
+      .sort()
+      .join('|');
+    const famList = familyKeyOrderByChildGen.get(child.generation) || [famKey];
+    const famIdx = famList.indexOf(famKey);
+    const totalFams = famList.length;
+    const staggerOffset =
+      totalFams > 1 ? (famIdx - (totalFams - 1) / 2) * 10 : 0;
+
+    const baseBusY = childCard.y - (GEN_STEP_Y - TREE_CARD_H) / 2;
+    const busY = Math.max(
+      originY + 14,
+      Math.min(targetY - 14, baseBusY + staggerOffset)
+    );
 
     let path: string;
     const dx = targetX - originX;
     if (Math.abs(dx) < 2) {
       path = `M ${originX} ${originY} L ${targetX} ${targetY}`;
     } else {
-      const r = Math.min(14, Math.abs(dx) / 2, Math.abs(busY - originY) / 2, (targetY - busY) / 2);
+      const r = Math.min(
+        13,
+        Math.abs(dx) / 2,
+        Math.max(4, (busY - originY) / 2),
+        Math.max(4, (targetY - busY) / 2)
+      );
       const dir = dx > 0 ? 1 : -1;
       path = [
         `M ${originX} ${originY}`,
@@ -311,11 +365,13 @@ export function computeTreeLayout(
     });
   }
 
-  // Add subtle cross-generation spouse lines if spouses happen to be in different units
   void allPeople;
 
   const canvasWidth = Math.max(880, globalMaxX + shiftX + CANVAS_PAD_X);
-  const canvasHeight = Math.max(460, CANVAS_PAD_Y * 2 + gens.length * GEN_STEP_Y - (GEN_STEP_Y - TREE_CARD_H));
+  const canvasHeight = Math.max(
+    460,
+    CANVAS_PAD_Y * 2 + gens.length * GEN_STEP_Y - (GEN_STEP_Y - TREE_CARD_H)
+  );
 
   return {
     cards,
