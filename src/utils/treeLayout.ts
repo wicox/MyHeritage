@@ -51,6 +51,14 @@ function getUnitWidth(count: number): number {
   return count === 2 ? TREE_CARD_W * 2 + SPOUSE_GAP : TREE_CARD_W;
 }
 
+function getParentKey(p: Person, visibleIds: Set<string>): string {
+  return p.parentIds
+    .filter((id) => visibleIds.has(id))
+    .slice()
+    .sort()
+    .join('|');
+}
+
 export function computeTreeLayout(
   allPeople: Person[],
   visiblePeople: Person[]
@@ -65,9 +73,10 @@ export function computeTreeLayout(
     };
   }
 
+  const visibleIds = new Set(visiblePeople.map((p) => p.id));
   const gens = Array.from(new Set(visiblePeople.map((p) => p.generation))).sort((a, b) => a - b);
 
-  // Build spouse-paired units per generation
+  // 1. Build spouse-paired units per generation
   const unitsByGen = new Map<number, LayoutUnit[]>();
   const unitByPersonId = new Map<string, LayoutUnit>();
   const memberOffsetInUnit = new Map<string, number>();
@@ -113,14 +122,108 @@ export function computeTreeLayout(
     unitsByGen.set(gen, units);
   }
 
-  // Initial left-to-right placement per generation
+  const unitHasParentKey = (u: LayoutUnit, key: string): boolean =>
+    Boolean(key) && u.members.some((m) => getParentKey(m, visibleIds) === key);
+
+  // 2. Build planar-ordered blocks per generation:
+  //    For every couple [LeftSpouse, RightSpouse], all sibling chains of LeftSpouse MUST sit on the LEFT,
+  //    and all sibling chains of RightSpouse MUST sit on the RIGHT so parent-child lines never form an X!
+  const blocksByGen = new Map<number, LayoutUnit[][]>();
+
   for (const gen of gens) {
+    const units = unitsByGen.get(gen) || [];
+    const visitedUnits = new Set<string>();
+    const blocks: LayoutUnit[][] = [];
+
+    const expandChain = (seed: LayoutUnit): LayoutUnit[] => {
+      if (visitedUnits.has(seed.id)) return [];
+      visitedUnits.add(seed.id);
+
+      // Single units do not split left/right sides on their own
+      if (seed.members.length < 2) {
+        return [seed];
+      }
+
+      const leftKey = getParentKey(seed.members[0], visibleIds);
+      const rightKey = getParentKey(seed.members[1], visibleIds);
+
+      const leftCandidates = leftKey
+        ? units.filter((o) => !visitedUnits.has(o.id) && unitHasParentKey(o, leftKey))
+        : [];
+      leftCandidates.sort((a, b) => {
+        const rank = (u: LayoutUnit) => {
+          if (u.members.length === 2 && getParentKey(u.members[1], visibleIds) === leftKey) return 0;
+          if (u.members.length === 1) return 1;
+          return 2;
+        };
+        return rank(a) - rank(b);
+      });
+
+      const leftList: LayoutUnit[] = [];
+      for (const lc of leftCandidates) {
+        leftList.push(...expandChain(lc));
+      }
+
+      const rightCandidates = rightKey
+        ? units.filter((o) => !visitedUnits.has(o.id) && unitHasParentKey(o, rightKey))
+        : [];
+      rightCandidates.sort((a, b) => {
+        const rank = (u: LayoutUnit) => {
+          if (u.members.length === 2 && getParentKey(u.members[1], visibleIds) === rightKey) return 0;
+          if (u.members.length === 1) return 1;
+          return 2;
+        };
+        return rank(a) - rank(b);
+      });
+
+      const rightList: LayoutUnit[] = [];
+      for (const rc of rightCandidates) {
+        rightList.push(...expandChain(rc));
+      }
+
+      return [...leftList, seed, ...rightList];
+    };
+
+    // Expand couples first so couple-anchored left/right chains lock planar order
+    for (const seed of units) {
+      if (seed.members.length === 2 && !visitedUnits.has(seed.id)) {
+        const block = expandChain(seed);
+        if (block.length > 0) blocks.push(block);
+      }
+    }
+
+    // Group remaining unattached singles by parentKey so siblings stay together as one block
+    const remainingSingles = units.filter((u) => !visitedUnits.has(u.id));
+    const singleGroupMap = new Map<string, LayoutUnit[]>();
+    for (const s of remainingSingles) {
+      visitedUnits.add(s.id);
+      const pk = getParentKey(s.members[0], visibleIds) || `__standalone_${s.id}`;
+      const grp = singleGroupMap.get(pk) || [];
+      grp.push(s);
+      singleGroupMap.set(pk, grp);
+    }
+    for (const grp of singleGroupMap.values()) {
+      blocks.push(grp);
+    }
+
+    blocksByGen.set(gen, blocks);
+    unitsByGen.set(gen, blocks.flat());
+  }
+
+  // 3. Block-Preserving Bottom-up & Top-down Planar Ordering:
+  //    Sort independent blocks across generations by child/parent positions while keeping
+  //    each couple-sibling block's internal planar order intact.
+  const assignInitialCoordinates = (gen: number) => {
     const units = unitsByGen.get(gen) || [];
     let cursor = CANVAS_PAD_X;
     for (const u of units) {
       u.x = cursor;
       cursor += u.width + UNIT_GAP;
     }
+  };
+
+  for (const gen of gens) {
+    assignInitialCoordinates(gen);
   }
 
   const getPersonCenterX = (personId: string): number | null => {
@@ -129,9 +232,6 @@ export function computeTreeLayout(
     return u.x + (memberOffsetInUnit.get(personId) ?? TREE_CARD_W / 2);
   };
 
-  const getUnitCenter = (u: LayoutUnit) => u.x + u.width / 2;
-
-  // Center parents directly over their own child CARDS (not entire spouse unit of the child)
   const getOwnChildrenCardXs = (u: LayoutUnit): number[] => {
     const memberIds = new Set(u.members.map((m) => m.id));
     const xs: number[] = [];
@@ -144,31 +244,80 @@ export function computeTreeLayout(
     return xs;
   };
 
-  // For a child unit, compute preferred center X from its parents' positions.
-  // If a spouse unit has two members with different parents, member 0 pulls from left and member 1 from right.
-  const getParentPreferredUnitX = (u: LayoutUnit): number | null => {
-    const parentCenters: number[] = [];
+  const getOwnParentsCardXs = (u: LayoutUnit): number[] => {
+    const xs: number[] = [];
     for (const m of u.members) {
-      const mParents: number[] = [];
       for (const pid of m.parentIds) {
-        const pu = unitByPersonId.get(pid);
-        if (pu) {
-          mParents.push(pu.members.length === 2 ? getUnitCenter(pu) : getPersonCenterX(pid) ?? getUnitCenter(pu));
-        }
-      }
-      if (mParents.length > 0) {
-        const avgParent = mParents.reduce((a, b) => a + b, 0) / mParents.length;
-        // Adjust for member's horizontal offset inside the unit so unit centers properly
-        const offset = memberOffsetInUnit.get(m.id) ?? TREE_CARD_W / 2;
-        parentCenters.push(avgParent - offset + u.width / 2);
+        const cx = getPersonCenterX(pid);
+        if (cx !== null) xs.push(cx);
       }
     }
-    if (parentCenters.length === 0) return null;
-    return parentCenters.reduce((a, b) => a + b, 0) / parentCenters.length;
+    return xs;
   };
 
-  const resolveOverlaps = (units: LayoutUnit[]) => {
-    units.sort((a, b) => a.x - b.x);
+  for (let round = 0; round < 2; round++) {
+    // Bottom-up: sort parent blocks by their children's positions
+    for (let gi = gens.length - 2; gi >= 0; gi--) {
+      const gen = gens[gi];
+      const blocks = blocksByGen.get(gen) || [];
+      const targetByBlock = new Map<LayoutUnit[], number>();
+
+      blocks.forEach((block, originalIdx) => {
+        const childXs = block.flatMap((u) => getOwnChildrenCardXs(u));
+        if (childXs.length > 0) {
+          targetByBlock.set(block, (Math.min(...childXs) + Math.max(...childXs)) / 2);
+        } else {
+          targetByBlock.set(block, CANVAS_PAD_X + originalIdx * (TREE_CARD_W * 2));
+        }
+      });
+
+      blocks.sort((a, b) => (targetByBlock.get(a) ?? 0) - (targetByBlock.get(b) ?? 0));
+      blocksByGen.set(gen, blocks);
+      unitsByGen.set(gen, blocks.flat());
+      assignInitialCoordinates(gen);
+    }
+
+    // Top-down: sort child blocks under their parent units
+    for (let gi = 1; gi < gens.length; gi++) {
+      const gen = gens[gi];
+      const blocks = blocksByGen.get(gen) || [];
+      const targetByBlock = new Map<LayoutUnit[], number>();
+
+      blocks.forEach((block, originalIdx) => {
+        const parentXs = block.flatMap((u) => getOwnParentsCardXs(u));
+        if (parentXs.length > 0) {
+          targetByBlock.set(block, (Math.min(...parentXs) + Math.max(...parentXs)) / 2);
+        } else {
+          targetByBlock.set(block, CANVAS_PAD_X + originalIdx * (TREE_CARD_W * 2));
+        }
+      });
+
+      blocks.sort((a, b) => (targetByBlock.get(a) ?? 0) - (targetByBlock.get(b) ?? 0));
+      blocksByGen.set(gen, blocks);
+      unitsByGen.set(gen, blocks.flat());
+      assignInitialCoordinates(gen);
+    }
+  }
+
+  // 4. Coordinate Refinement preserving the strict planar unit order (NO reordering that creates X!)
+  const resolveOverlapsInOrder = (units: LayoutUnit[]) => {
+    if (units.length <= 1) return;
+    // Balanced outward spread so middle marriages push both left and right branches equally
+    for (let iter = 0; iter < units.length; iter++) {
+      let moved = false;
+      for (let i = 1; i < units.length; i++) {
+        const prev = units[i - 1];
+        const curr = units[i];
+        const overlap = prev.x + prev.width + UNIT_GAP - curr.x;
+        if (overlap > 0.5) {
+          prev.x -= overlap / 2;
+          curr.x += overlap / 2;
+          moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+    // Strict final pass to guarantee zero card overlap
     for (let i = 1; i < units.length; i++) {
       const prev = units[i - 1];
       const curr = units[i];
@@ -179,9 +328,34 @@ export function computeTreeLayout(
     }
   };
 
-  // Iterative alignment passes (bottom-up then top-down) using exact child card positions
+  const getUnitCenter = (u: LayoutUnit) => u.x + u.width / 2;
+
+  const getParentPreferredUnitX = (u: LayoutUnit): number | null => {
+    const desiredUnitCenters: number[] = [];
+    for (const m of u.members) {
+      const mParents: number[] = [];
+      for (const pid of m.parentIds) {
+        const pu = unitByPersonId.get(pid);
+        if (pu) {
+          mParents.push(
+            pu.members.length === 2
+              ? getUnitCenter(pu)
+              : getPersonCenterX(pid) ?? getUnitCenter(pu)
+          );
+        }
+      }
+      if (mParents.length > 0) {
+        const avgParent = mParents.reduce((a, b) => a + b, 0) / mParents.length;
+        const offset = memberOffsetInUnit.get(m.id) ?? TREE_CARD_W / 2;
+        desiredUnitCenters.push(avgParent - offset + u.width / 2);
+      }
+    }
+    if (desiredUnitCenters.length === 0) return null;
+    return desiredUnitCenters.reduce((a, b) => a + b, 0) / desiredUnitCenters.length;
+  };
+
   for (let pass = 0; pass < 8; pass++) {
-    // Bottom-up: align parent units over their actual child cards
+    // Bottom-up: center parents over their own child cards, pushing right/left neighbors cleanly
     for (let gi = gens.length - 2; gi >= 0; gi--) {
       const units = unitsByGen.get(gens[gi]) || [];
       for (const u of units) {
@@ -189,27 +363,53 @@ export function computeTreeLayout(
         if (childXs.length > 0) {
           const minX = Math.min(...childXs);
           const maxX = Math.max(...childXs);
-          const targetCenter = (minX + maxX) / 2;
-          u.x = targetCenter - u.width / 2;
+          u.x = (minX + maxX) / 2 - u.width / 2;
         }
       }
-      resolveOverlaps(units);
+      resolveOverlapsInOrder(units);
     }
 
-    // Top-down: align child units under their parent units
+    // Top-down: align sibling runs symmetrically under their parent units, pushing left/right sides outward
     for (let gi = 1; gi < gens.length; gi++) {
       const units = unitsByGen.get(gens[gi]) || [];
-      for (const u of units) {
-        const prefCenter = getParentPreferredUnitX(u);
-        if (prefCenter !== null) {
-          u.x = prefCenter - u.width / 2;
+      let i = 0;
+      while (i < units.length) {
+        const u = units[i];
+        const pk = u.members.length === 1 ? getParentKey(u.members[0], visibleIds) : '';
+        if (pk) {
+          let j = i + 1;
+          while (
+            j < units.length &&
+            units[j].members.length === 1 &&
+            getParentKey(units[j].members[0], visibleIds) === pk
+          ) {
+            j++;
+          }
+          const run = units.slice(i, j);
+          const prefCenter = getParentPreferredUnitX(run[0]);
+          if (prefCenter !== null) {
+            const totalW =
+              run.reduce((sum, item) => sum + item.width, 0) + (run.length - 1) * UNIT_GAP;
+            let cursor = prefCenter - totalW / 2;
+            for (const item of run) {
+              item.x = cursor;
+              cursor += item.width + UNIT_GAP;
+            }
+          }
+          i = j;
+        } else {
+          const prefCenter = getParentPreferredUnitX(u);
+          if (prefCenter !== null) {
+            u.x = prefCenter - u.width / 2;
+          }
+          i++;
         }
       }
-      resolveOverlaps(units);
+      resolveOverlapsInOrder(units);
     }
   }
 
-  // Normalize minX so everything starts cleanly at CANVAS_PAD_X
+  // Center each generation row cleanly relative to canvas origin (no negative X)
   let globalMinX = Infinity;
   let globalMaxX = 0;
   for (const gen of gens) {
@@ -262,8 +462,7 @@ export function computeTreeLayout(
     }
   });
 
-  // Assign distinct horizontal busY rail offsets per parent couple inside each generation gap
-  // so two unrelated families never visually merge their horizontal connector lines!
+  // Stagger horizontal busY rails slightly per parent couple so unrelated branches stay visually distinct
   const familyKeyOrderByChildGen = new Map<number, string[]>();
   for (const child of visiblePeople) {
     const childCard = cardByPersonId.get(child.id);
